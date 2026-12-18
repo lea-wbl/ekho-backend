@@ -1,3 +1,4 @@
+import { characters } from "../services/characters.js";
 import { Router } from "express";
 import { asyncHandler } from "../utils/async-handler.js";
 import {
@@ -36,6 +37,10 @@ import {
 
 export const libraryRouter = Router();
 
+libraryRouter.route("/books/:bookId/characters")
+  .get(asyncHandler(characters))
+  .patch(asyncHandler(characters))
+  .post(asyncHandler(characters));
 libraryRouter.post("/seed", asyncHandler(seed));
 libraryRouter.get("/library", asyncHandler(getLibrary));
 libraryRouter.get("/books", asyncHandler(getBooks));

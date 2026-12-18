@@ -6,7 +6,7 @@ export function optionalReadingSettings(value) {
     throw new HttpError(400, "readingSettings must be an object.");
   }
   const result = {};
-  for (const key of ["trackPov", "trackTimeline"]) {
+  for (const key of ["autoDiscover", "trackPov", "trackTimeline"]) {
     if (value[key] !== undefined) {
       if (typeof value[key] !== "boolean") throw new HttpError(400, `${key} must be a boolean.`);
       result[key] = value[key];

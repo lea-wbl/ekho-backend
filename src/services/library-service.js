@@ -98,6 +98,7 @@ export function serializeBook(book) {
       ? book.notesSummaryGeneratedAt.toISOString()
       : null,
     readingSettings: {
+      autoDiscover: book.readingSettings?.autoDiscover ?? false,
       trackPov: book.readingSettings?.trackPov ?? false,
       trackTimeline: book.readingSettings?.trackTimeline ?? false,
       voiceLanguage: book.readingSettings?.voiceLanguage,
@@ -613,6 +614,7 @@ export async function updateBookDetails(auth, bookId, payload) {
 
   if (payload.readingSettings !== undefined) {
     book.readingSettings = {
+      autoDiscover: payload.readingSettings.autoDiscover ?? book.readingSettings?.autoDiscover ?? false,
       trackPov: payload.readingSettings.trackPov ?? book.readingSettings?.trackPov ?? false,
       trackTimeline: payload.readingSettings.trackTimeline ?? book.readingSettings?.trackTimeline ?? false,
       ...(payload.readingSettings.voiceLanguage !== undefined

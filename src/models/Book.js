@@ -100,7 +100,9 @@ const bookSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    directory: { type: mongoose.Schema.Types.Mixed, select: false },
     readingSettings: {
+      autoDiscover: { type: Boolean, default: false },
       trackPov: { type: Boolean, default: false },
       trackTimeline: { type: Boolean, default: false },
       voiceLanguage: { type: String, enum: ["en-US", "fr-FR"], default: undefined },

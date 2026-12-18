@@ -9,6 +9,7 @@ const MAX_NOTE_CHARACTERS = 40_000;
 const MAX_OUTPUT_TOKENS = 1_800;
 
 const MODEL_PRICING_PER_MILLION = {
+  "gpt-6-luna": { input: 0.1, output: 0.5 },
   "gpt-5-nano": {
     input: 0.05,
     output: 0.4,
@@ -21,7 +22,7 @@ const MODEL_PRICING_PER_MILLION = {
 
 let openAiClient = null;
 
-function getOpenAiClient() {
+export function getOpenAiClient() {
   if (!env.openAiApiKey) {
     throw new HttpError(503, "OpenAI is not configured. Set OPENAI_API_KEY on the backend.");
   }
@@ -219,7 +220,7 @@ function formatNoteReference(noteReference, chapters) {
   return chapterList.length > 0 ? `Chapter ${chapterList.join(", ")}` : "";
 }
 
-function normalizeUsage(usage) {
+export function normalizeUsage(usage) {
   const inputTokens = usage?.input_tokens ?? 0;
   const outputTokens = usage?.output_tokens ?? 0;
 
@@ -253,7 +254,7 @@ function extractResponseText(response) {
     .join("");
 }
 
-function estimateCostUsd(model, usage) {
+export function estimateCostUsd(model, usage) {
   const pricing = MODEL_PRICING_PER_MILLION[model];
 
   if (!pricing) {
