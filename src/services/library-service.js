@@ -49,6 +49,8 @@ const serializeEmbedded = (items = []) =>
   items.map((item) => ({
     id: item._id.toString(),
     content: item.content,
+    ...(item.pov ? { pov: item.pov } : {}),
+    ...(item.timeline ? { timeline: item.timeline } : {}),
     ...(item.noteReference &&
     (item.noteReference.mode === "page" || item.noteReference.mode === "chapter") &&
     typeof item.noteReference.start === "number"
@@ -95,6 +97,11 @@ export function serializeBook(book) {
     notesSummaryGeneratedAt: book.notesSummaryGeneratedAt
       ? book.notesSummaryGeneratedAt.toISOString()
       : null,
+    readingSettings: {
+      trackPov: book.readingSettings?.trackPov ?? false,
+      trackTimeline: book.readingSettings?.trackTimeline ?? false,
+      voiceLanguage: book.readingSettings?.voiceLanguage,
+    },
     isFeatured: book.isFeatured,
     createdAt: book.createdAt?.toISOString?.() ?? null,
     updatedAt: book.updatedAt?.toISOString?.() ?? null,
@@ -604,6 +611,17 @@ export async function updateBookDetails(auth, bookId, payload) {
     seriesNumber: book.seriesNumber,
   };
 
+  if (payload.readingSettings !== undefined) {
+    book.readingSettings = {
+      trackPov: payload.readingSettings.trackPov ?? book.readingSettings?.trackPov ?? false,
+      trackTimeline: payload.readingSettings.trackTimeline ?? book.readingSettings?.trackTimeline ?? false,
+      ...(payload.readingSettings.voiceLanguage !== undefined
+        ? { voiceLanguage: payload.readingSettings.voiceLanguage }
+        : book.readingSettings?.voiceLanguage
+          ? { voiceLanguage: book.readingSettings.voiceLanguage }
+          : {}),
+    };
+  }
   book.title = payload.title;
   book.author = payload.author;
   book.publisher = payload.publisher ?? "";
@@ -1361,14 +1379,14 @@ export async function updateDraftPage(auth, currentPage) {
   return serializeDraft(draft);
 }
 
-export async function addNoteToDraft(auth, content, noteReference, chapters = []) {
+export async function addNoteToDraft(auth, content, noteReference, chapters = [], context = {}) {
   const draft = await requireDraft(auth);
-  draft.notes.push({ content, noteReference, chapters });
+  draft.notes.push({ content, noteReference, chapters, ...context });
   await draft.save();
   return serializeDraft(draft);
 }
 
-export async function updateDraftNote(auth, noteId, content, noteReference, chapters = []) {
+export async function updateDraftNote(auth, noteId, content, noteReference, chapters = [], context = {}) {
   const draft = await requireDraft(auth);
   const note = draft.notes.id(noteId);
 
@@ -1379,6 +1397,8 @@ export async function updateDraftNote(auth, noteId, content, noteReference, chap
   note.content = content;
   note.noteReference = noteReference;
   note.chapters = chapters;
+  if (context.pov !== undefined) note.pov = context.pov;
+  if (context.timeline !== undefined) note.timeline = context.timeline;
   await draft.save();
   return serializeDraft(draft);
 }
@@ -1421,6 +1441,8 @@ async function persistActiveDraft(auth, options = {}) {
           }
         : {}),
       chapters: note.chapters ?? [],
+      pov: note.pov ?? "",
+      timeline: note.timeline ?? "",
     })),
     quotes: draft.quotes.map((quote) => ({
       content: quote.content,
@@ -1472,10 +1494,11 @@ export async function addNoteToSavedSession(
   content,
   noteReference,
   chapters = [],
+  context = {},
 ) {
   const session = await findOwnedSessionOrThrow(auth, sessionId);
 
-  session.notes.push({ content, noteReference, chapters });
+  session.notes.push({ content, noteReference, chapters, ...context });
   session.reminderDismissed = false;
   await session.save();
 

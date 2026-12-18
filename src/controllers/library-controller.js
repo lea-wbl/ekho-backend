@@ -32,6 +32,8 @@ import {
 import { searchBookByIsbn, searchGoogleBooks } from "../services/google-books-service.js";
 import { HttpError } from "../utils/http-error.js";
 import {
+  optionalReadingSettings,
+  optionalNoteContext,
   optionalPositiveInteger,
   optionalNoteReference,
   optionalString,
@@ -206,6 +208,7 @@ export async function patchBookDetails(request, response) {
 
   response.json(
     await updateBookDetails(request.auth, request.params.bookId, {
+      readingSettings: optionalReadingSettings(request.body.readingSettings),
       title,
       author,
       totalPages,
@@ -279,7 +282,7 @@ export async function createDraftNote(request, response) {
   const chapters = optionalStringArray(request.body.chapters, "chapters");
   response
     .status(201)
-    .json(await addNoteToDraft(request.auth, content, noteReference, chapters));
+    .json(await addNoteToDraft(request.auth, content, noteReference, chapters, optionalNoteContext(request.body)));
 }
 
 export async function patchDraftNote(request, response) {
@@ -287,7 +290,7 @@ export async function patchDraftNote(request, response) {
   const noteReference = optionalNoteReference(request.body.noteReference, "noteReference");
   const chapters = optionalStringArray(request.body.chapters, "chapters");
   response.json(
-    await updateDraftNote(request.auth, request.params.noteId, content, noteReference, chapters),
+    await updateDraftNote(request.auth, request.params.noteId, content, noteReference, chapters, optionalNoteContext(request.body)),
   );
 }
 
@@ -333,6 +336,7 @@ export async function createSessionNote(request, response) {
         content,
         noteReference,
         chapters,
+        optionalNoteContext(request.body),
       ),
     );
 }

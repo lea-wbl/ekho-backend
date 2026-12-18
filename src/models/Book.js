@@ -100,6 +100,11 @@ const bookSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    readingSettings: {
+      trackPov: { type: Boolean, default: false },
+      trackTimeline: { type: Boolean, default: false },
+      voiceLanguage: { type: String, enum: ["en-US", "fr-FR"], default: undefined },
+    },
     isFeatured: {
       type: Boolean,
       default: false,

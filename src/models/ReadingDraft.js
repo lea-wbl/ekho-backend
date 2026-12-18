@@ -7,6 +7,8 @@ const noteSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    pov: { type: String, trim: true, default: "", maxlength: 120 },
+    timeline: { type: String, trim: true, default: "", maxlength: 120 },
     noteReference: {
       mode: {
         type: String,

@@ -1,5 +1,36 @@
 import { HttpError } from "../utils/http-error.js";
 
+export function optionalReadingSettings(value) {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "readingSettings must be an object.");
+  }
+  const result = {};
+  for (const key of ["trackPov", "trackTimeline"]) {
+    if (value[key] !== undefined) {
+      if (typeof value[key] !== "boolean") throw new HttpError(400, `${key} must be a boolean.`);
+      result[key] = value[key];
+    }
+  }
+  if (value.voiceLanguage !== undefined) {
+    if (!["en-US", "fr-FR"].includes(value.voiceLanguage)) throw new HttpError(400, "Unsupported dictation language.");
+    result.voiceLanguage = value.voiceLanguage;
+  }
+  return result;
+}
+
+export function optionalNoteContext(body) {
+  const result = {};
+  for (const key of ["pov", "timeline"]) {
+    if (body[key] === undefined) continue;
+    if (typeof body[key] !== "string" || body[key].trim().length > 120) {
+      throw new HttpError(400, `${key} must be a string of at most 120 characters.`);
+    }
+    result[key] = body[key].trim();
+  }
+  return result;
+}
+
 export function requireString(value, fieldName, options = {}) {
   const trimmed = typeof value === "string" ? value.trim() : "";
 
