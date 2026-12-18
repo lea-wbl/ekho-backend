@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import mongoose from "mongoose";
+import { env } from "../src/config/env.js";
+import { getOpenAiClient } from "../src/services/ai-model.js";
+import { characters } from "../src/services/characters.js";
+import { AiUsage } from "../src/models/AiUsage.js";
+import { Book } from "../src/models/Book.js";
+import { ReadingSession } from "../src/models/ReadingSession.js";
+
+env.openAiApiKey = "mock";
+env.openAiModels = ["gpt-6-luna"];
+const limit = { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
+const fact = (name, note) => ({
+  status: "completed",
+  output_text: JSON.stringify({ facts: [{ name, note, field: "Age", value: "24" }] }),
+});
+function fixture(t, responses, count = 4, conflict = false) {
+  const calls = [], ledger = [];
+  const book = { _id: "book" };
+  const notes = Array.from({ length: count }, (_, i) => ({ _id: String(i), content: "Note " + i }));
+  t.mock.method(mongoose.model("AiModelSelection"), "findById", () => null);
+  t.mock.method(Book, "findOne", () => ({ select: () => book }));
+  t.mock.method(Book, "updateOne", (_, update) => {
+    if (!conflict) book.directory = update.$set.directory;
+    return { matchedCount: conflict ? 0 : 1 };
+  });
+  t.mock.method(ReadingSession, "find", () => ({ sort: () => ({ select: () => [{ notes }] }) }));
+  t.mock.method(AiUsage, "countDocuments", query => {
+    assert.deepEqual(query.$or[0], { countsTowardQuota: true });
+    assert.equal(query.$or[1].outputTokens.$ne, 3000);
+    return ledger.filter(row => row.countsTowardQuota).length;
+  });
+  t.mock.method(AiUsage, "create", row => {
+    ledger.push(row);
+    return { _id: ledger.length - 1 };
+  });
+  t.mock.method(AiUsage, "updateOne", ({ _id }, update) => Object.assign(ledger[_id], update.$set));
+  t.mock.method(getOpenAiClient().responses, "create", async options => {
+    calls.push(options);
+    return { ...responses.shift(), usage: { output_tokens: 100 } };
+  });
+  const run = () => characters(
+    { auth: { userId: "reader" }, params: { bookId: book._id }, method: "POST" },
+    { json: data => data },
+  );
+  return { calls, ledger, book, run };
+}
+
+test("split preserves source IDs and charges one credit across three billed calls", async t => {
+  const { calls, ledger, run } = fixture(t, [limit, fact("A", 1), fact("B", 0)]);
+  const result = await run();
+  assert.deepEqual(calls.map(c => JSON.parse(c.input).length), [4, 2, 2]);
+  for (const call of calls) {
+    assert.equal(call.reasoning.effort, "none");
+    assert.equal(call.max_output_tokens, 6000);
+  }
+  assert.deepEqual(result.pending.map(f => f.noteId), ["1", "2"]);
+  assert.deepEqual(ledger.map(row => row.countsTowardQuota), [false, true, false]);
+  assert.equal(ledger[0].outcome, "max_output_tokens");
+  assert.equal((await run()).unchanged, true);
+  assert.equal(calls.length, 3);
+});
+
+test("bounded retry never saves partial results or charges failed batches", async t => {
+  const { calls, ledger, run, book } = fixture(t, [limit, fact("A", 0), limit, fact("B", 3)]);
+  await assert.rejects(run(), /response limit/);
+  assert.equal(calls.length, 3);
+  assert.equal(book.directory, undefined);
+  assert.ok(ledger.every(row => !row.countsTowardQuota));
+  assert.equal((await run()).pending[0].noteId, "3");
+});
+
+for (const [label, response, count, message] of [
+  ["single note", limit, 1, /response limit/],
+  ["filtered", { status: "incomplete", incomplete_details: { reason: "content_filter" } }, 4, /declined/],
+  ["invalid", { status: "completed", output_text: "bad" }, 4, /unreadable/],
+  ["revision conflict", fact("A", 0), 4, /Characters changed/],
+]) {
+  test(label + " uses no credit and does not retry", async t => {
+    const { run, ledger, calls } = fixture(t, [response], count, true);
+    await assert.rejects(run(), message);
+    assert.equal(calls.length, 1);
+    assert.equal(ledger[0].countsTowardQuota, false);
+  });
+}

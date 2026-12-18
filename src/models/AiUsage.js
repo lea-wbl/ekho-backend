@@ -50,6 +50,8 @@ const aiUsageSchema = new mongoose.Schema(
       min: 0,
       default: 0,
     },
+    countsTowardQuota: Boolean,
+    outcome: String,
     noteCount: {
       type: Number,
       min: 0,
