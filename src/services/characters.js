@@ -1,9 +1,9 @@
+import { createAiResponse } from "./ai-model.js";
 import { Book } from "../models/Book.js";
 import { ReadingSession } from "../models/ReadingSession.js";
 import { AiUsage } from "../models/AiUsage.js";
 import { HttpError } from "../utils/http-error.js";
 import {
-  getOpenAiClient,
   normalizeUsage,
   estimateCostUsd,
 } from "./ai-summary-service.js";
@@ -61,12 +61,11 @@ async function extract(auth, book, notes) {
     })) >= 20
   )
     throw new HttpError(429, "Monthly discovery limit reached.");
-  const model = process.env.OPENAI_CHARACTER_MODEL || "gpt-6-luna";
   const input = JSON.stringify(
     notes.map(({ content }, note) => ({ note, content })),
   );
-  const response = await getOpenAiClient().responses.create({
-    model,
+  const { response, model } = await createAiResponse({
+    reasoning: { effort: "low" },
     input,
     store: false,
     max_output_tokens: 3000,
@@ -95,7 +94,7 @@ async function extract(auth, book, notes) {
   if (response.status !== "completed")
     throw new HttpError(
       502,
-      "Discovery incomplete. Try again with fewer notes.",
+      "Discovery did not finish. Please try again.",
     );
   return JSON.parse(response.output_text)
     .facts.filter(

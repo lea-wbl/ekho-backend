@@ -25,7 +25,7 @@ export const env = {
   clerkJwtKey: process.env.CLERK_JWT_KEY ?? "",
   clerkAuthorizedParties: parseOrigins(process.env.CLERK_AUTHORIZED_PARTIES ?? ""),
   openAiApiKey: process.env.OPENAI_API_KEY ?? "",
-  openAiNotesSummaryModel: process.env.OPENAI_NOTES_SUMMARY_MODEL ?? "gpt-5-nano",
+  openAiModels: parseOrigins(process.env.OPENAI_MODELS || "gpt-6-luna,gpt-5.4-mini"),
   aiNotesSummaryMonthlyLimit: Number.parseInt(
     process.env.AI_NOTES_SUMMARY_MONTHLY_LIMIT ?? "20",
     10,

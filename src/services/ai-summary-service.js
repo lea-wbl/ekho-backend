@@ -1,4 +1,4 @@
-import OpenAI from "openai";
+import { createAiResponse } from "./ai-model.js";
 import { env } from "../config/env.js";
 import { AiUsage } from "../models/AiUsage.js";
 import { HttpError } from "../utils/http-error.js";
@@ -10,6 +10,7 @@ const MAX_OUTPUT_TOKENS = 1_800;
 
 const MODEL_PRICING_PER_MILLION = {
   "gpt-6-luna": { input: 0.1, output: 0.5 },
+  "gpt-5.4-mini": { input: 0.75, output: 4.5 },
   "gpt-5-nano": {
     input: 0.05,
     output: 0.4,
@@ -19,22 +20,6 @@ const MODEL_PRICING_PER_MILLION = {
     output: 2,
   },
 };
-
-let openAiClient = null;
-
-export function getOpenAiClient() {
-  if (!env.openAiApiKey) {
-    throw new HttpError(503, "OpenAI is not configured. Set OPENAI_API_KEY on the backend.");
-  }
-
-  if (!openAiClient) {
-    openAiClient = new OpenAI({
-      apiKey: env.openAiApiKey,
-    });
-  }
-
-  return openAiClient;
-}
 
 export async function assertNotesSummaryQuota(auth) {
   if (!Number.isFinite(env.aiNotesSummaryMonthlyLimit) || env.aiNotesSummaryMonthlyLimit <= 0) {
@@ -68,10 +53,8 @@ export async function generateNotesSummaryWithAi({ auth, book, notes }) {
 
   await assertNotesSummaryQuota(auth);
 
-  const model = env.openAiNotesSummaryModel;
   const prompt = buildPrompt({ book, notes: preparedNotes });
-  const response = await getOpenAiClient().responses.create({
-    model,
+  const { response, model } = await createAiResponse({
     input: prompt,
     max_output_tokens: MAX_OUTPUT_TOKENS,
     reasoning: { effort: "low" },
