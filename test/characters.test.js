@@ -84,3 +84,42 @@ for (const [label, response, count, message] of [
     assert.equal(ledger[0].countsTowardQuota, false);
   });
 }
+
+test("discovery allows physical traits and theories but excludes manual fields", async t => {
+  const { calls, run } = fixture(t, [fact("Ana", 0)]);
+  await run();
+  const fields = calls[0].text.format.schema.properties.facts.items.properties.field.enum;
+  for (const field of ["History", "Personality", "First appearance", "Affiliation"])
+    assert.ok(!fields.includes(field));
+  for (const field of ["Appearance", "Powers & abilities", "Theory"]) assert.ok(fields.includes(field));
+});
+
+test("save custom fields on creatures and accept legacy cards", async t => {
+  const { book } = fixture(t, []);
+  const cards = [
+    { id: "p", name: "Ana", main: true, facts: [{id:"f",field:"Personality",value:"Curious"}] },
+    { id: "c", kind: "creature", species: "Dragon", name: "Aro", main: false,
+      facts: [{id:"h",field:"History",value:"Raised in the mountains"}],
+      customFields: [{id:"scale",label:"Scales",value:"Gold"}] },
+  ];
+  const patch = revision => characters(
+    { auth: { userId: "reader" }, params: { bookId: book._id }, method: "PATCH",
+      body: { revision, cards, dismiss: [] } }, { json: data => data });
+  assert.deepEqual((await patch(0)).cards, cards);
+  cards[1].customFields[0].label = " ";
+  await assert.rejects(patch(1), /Invalid character data/);
+});
+
+test("ability suggestions retain their source and can be saved on a card", async t => {
+  const response = { status: "completed", output_text: JSON.stringify({ facts: [
+    { name: "Aro", field: "Powers & abilities", value: "Healing by touch", note: 0, related: "", inverse: "" },
+  ] }) };
+  const { book, run } = fixture(t, [response]);
+  const { pending, revision } = await run();
+  assert.equal(pending[0].noteId, "0");
+  const { id, noteId, field, value } = pending[0];
+  const cards = [{ id: "c", kind: "creature", name: "Aro", main: false, facts: [{id, noteId, field, value}] }];
+  await characters({ auth: { userId: "reader" }, params: { bookId: book._id },
+    method: "PATCH", body: { revision, cards, dismiss: [id] } }, { json: data => data });
+  assert.equal(book.directory.cards[0].facts[0].value, "Healing by touch");
+});
