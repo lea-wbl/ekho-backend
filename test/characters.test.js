@@ -145,20 +145,18 @@ test("uses a matching alias without disclosing unrelated or personal fields", as
   assert.equal(JSON.parse(calls[0].input).existing[0].name,"Ana");
   assert.equal(JSON.parse(calls[0].input).existing.length,1);
   assert.ok((await run()).unchanged);
-  assert.equal((await run({mode:"all"})).pending.length,1);
+  assert.ok((await run({mode:"all"})).unchanged);
+  assert.equal(calls.length,1);
 });
 
-test("rescan continues through all notes, preserves hashes and can rediscover dismissed facts", async t=>{
-  const {run,book,calls}=fixture(t,[fact("A",0),fact("A",0),fact("B",0)],31);
-  await run();
+test("incremental batches continue past scanned notes without restoring dismissed suggestions", async t => {
+  const {run,book,calls}=fixture(t,[fact("A",0),fact("B",0)],31);
+  assert.ok((await run()).more);
   book.directory.pending=[];
-  const first=await run({mode:"all"});
-  assert.equal(first.pending.length,1);
-  assert.equal(first.after,"29");
-  const second=await run({mode:"all",after:first.after});
-  assert.equal(second.pending.length,2);
-  assert.equal(second.after,undefined);
+  const next=await run();
+  assert.deepEqual(next.pending.map(f=>f.name),["B"]);
   assert.equal(book.directory.seen.length,31);
-  assert.equal(JSON.parse(calls[2].input).notes[0].content,"Note 30");
+  assert.equal(JSON.parse(calls[1].input).notes[0].content,"Note 30");
   assert.ok((await run()).unchanged);
+  assert.equal(calls.length,2);
 });

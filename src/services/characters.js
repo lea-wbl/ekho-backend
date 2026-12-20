@@ -232,8 +232,6 @@ export async function characters(req, res) {
           throw new HttpError(400, "Automatic discovery disabled.");
         filter._id = req.body.sessionId;
       }
-      const rescan = req.body?.mode === "all";
-      if (rescan && req.body.sessionId) throw new HttpError(400, "Choose one discovery mode.");
       const sessions = await ReadingSession.find(filter)
         .sort({ createdAt: 1 })
         .select("notes");
@@ -241,14 +239,11 @@ export async function characters(req, res) {
       const hashes = [];
       let size = 0;
       const all = sessions.flatMap((s) => s.notes);
-      const cursor = rescan && req.body.after;
-      const start = cursor ? all.findIndex(n => String(n._id) === cursor) + 1 : 0;
-      if (cursor && !start) throw new HttpError(409, "Notes changed. Restart reanalysis.");
-      for (const n of all.slice(start)) {
+      for (const n of all) {
         const hash = createHash("sha256")
           .update(String(n._id) + n.content)
           .digest("hex");
-        if ((!rescan && seen.includes(hash)) || !n.content.trim()) continue;
+        if (seen.includes(hash) || !n.content.trim()) continue;
         if (size + n.content.length > 16000 || notes.length >= 30) {
           if (!notes.length)
             throw new HttpError(400, "A note is too long to analyse.");
@@ -264,7 +259,6 @@ export async function characters(req, res) {
       const { facts, usageId } = await extract(req.auth, book, notes);
       data.pending = pending.concat(novelSuggestions(cards, pending, facts));
       await saveDirectory(scope, revision, data, [...new Set([...seen, ...hashes])]);
-      if (rescan && data.more) data.after = String(notes.at(-1)._id);
       await AiUsage.updateOne({ _id: usageId }, { $set: { countsTowardQuota: true } });
     } finally {
       active.delete(key);
