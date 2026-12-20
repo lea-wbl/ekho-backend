@@ -40,8 +40,8 @@ function fixture(t, responses, count = 4, conflict = false) {
     calls.push(options);
     return { ...responses.shift(), usage: { output_tokens: 100 } };
   });
-  const run = () => characters(
-    { auth: { userId: "reader" }, params: { bookId: book._id }, method: "POST" },
+  const run = (body = {}) => characters(
+    { auth: { userId: "reader" }, params: { bookId: book._id }, method: "POST", body },
     { json: data => data },
   );
   return { calls, ledger, book, run };
@@ -50,7 +50,7 @@ function fixture(t, responses, count = 4, conflict = false) {
 test("split preserves source IDs and charges one credit across three billed calls", async t => {
   const { calls, ledger, run } = fixture(t, [limit, fact("A", 1), fact("B", 0)]);
   const result = await run();
-  assert.deepEqual(calls.map(c => JSON.parse(c.input).length), [4, 2, 2]);
+  assert.deepEqual(calls.map(c => JSON.parse(c.input).notes.length), [4, 2, 2]);
   for (const call of calls) {
     assert.equal(call.reasoning.effort, "none");
     assert.equal(call.max_output_tokens, 6000);
@@ -122,4 +122,43 @@ test("ability suggestions retain their source and can be saved on a card", async
   await characters({ auth: { userId: "reader" }, params: { bookId: book._id },
     method: "PATCH", body: { revision, cards, dismiss: [id] } }, { json: data => data });
   assert.equal(book.directory.cards[0].facts[0].value, "Healing by touch");
+});
+
+test("uses a matching alias without disclosing unrelated or personal fields", async t => {
+  const response = { status:"completed", output_text:JSON.stringify({facts:[
+    {name:"Note", field:"Age", value:"24", note:0},
+    {name:"Note", field:"Hair color", value:"auburn", note:0},
+    {name:"Note", field:"Eye color", value:"Green", note:0},
+    {name:"Note", field:"Eye color", value:"green", note:1},
+  ]})};
+  const { book,run,calls }=fixture(t,[response,response]);
+  book.directory={cards:[
+    {name:"Ana",id:"a",personalNotes:"SECRET",customFields:[{label:"SECRET",value:"SECRET"}],
+     hairColor:"Auburn",eyeColor:"Blue",facts:[{field:"Aliases",value:"Note"},{field:"Age",value:"24"},{field:"History",value:"SECRET"}]},
+    {name:"Unrelated",id:"b",facts:[]}, {name:"No",id:"n",facts:[]}
+  ]};
+  const first=await run();
+  assert.equal(first.pending.length,1);
+  assert.equal(first.pending[0].name,"Ana");
+  assert.equal(first.cards[0].eyeColor,"Blue");
+  assert.doesNotMatch(calls[0].input,/SECRET|Unrelated/);
+  assert.equal(JSON.parse(calls[0].input).existing[0].name,"Ana");
+  assert.equal(JSON.parse(calls[0].input).existing.length,1);
+  assert.ok((await run()).unchanged);
+  assert.equal((await run({mode:"all"})).pending.length,1);
+});
+
+test("rescan continues through all notes, preserves hashes and can rediscover dismissed facts", async t=>{
+  const {run,book,calls}=fixture(t,[fact("A",0),fact("A",0),fact("B",0)],31);
+  await run();
+  book.directory.pending=[];
+  const first=await run({mode:"all"});
+  assert.equal(first.pending.length,1);
+  assert.equal(first.after,"29");
+  const second=await run({mode:"all",after:first.after});
+  assert.equal(second.pending.length,2);
+  assert.equal(second.after,undefined);
+  assert.equal(book.directory.seen.length,31);
+  assert.equal(JSON.parse(calls[2].input).notes[0].content,"Note 30");
+  assert.ok((await run()).unchanged);
 });
